@@ -11,6 +11,7 @@ import '../format.dart';
 import '../attachment_image.dart';
 import '../theme/app_theme.dart';
 import 'attachment_add.dart';
+import 'attachment_copy.dart';
 import 'attachment_save.dart';
 
 /// 卡片详情里的附件区。
@@ -114,8 +115,11 @@ class _AttachmentTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final k = theme.kanban;
 
-    return Tooltip(
+    final tile = Tooltip(
       message: '${attachment.filename}\n${humanBytes(attachment.size)}',
+      // 图片上长按是留给「复制图片」菜单的。触屏默认是长按出提示，两个会
+      // 抢同一个手势。改成 manual 只关掉触屏那一路，鼠标悬停照样有提示。
+      triggerMode: isImage ? TooltipTriggerMode.manual : null,
       child: Material(
         color: k.hairline.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(9),
@@ -199,6 +203,17 @@ class _AttachmentTile extends ConsumerWidget {
           ),
         ),
       ),
+    );
+
+    if (!isImage) return tile;
+
+    // 电脑上右键、手机上长按，弹出「复制图片」。
+    return GestureDetector(
+      onSecondaryTapDown: (d) =>
+          showImageContextMenu(context, ref, attachment, d.globalPosition),
+      onLongPressStart: (d) =>
+          showImageContextMenu(context, ref, attachment, d.globalPosition),
+      child: tile,
     );
   }
 
@@ -317,6 +332,18 @@ class _ImagePreview extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
+                // 右键 / 长按之外再放一个看得见的按钮：手机上没人会想到去
+                // 长按一张已经放大了的图。评论里的图也走这个灯箱，一并能复制。
+                TextButton.icon(
+                  onPressed: () => copyAttachmentImage(context, ref, attachment),
+                  icon: const Icon(Icons.copy, size: 15),
+                  label: const Text('复制'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
                 // 图片原来只能看不能存——灯箱里压根没有这个按钮，
                 // 而文档那条路是有另存为的。
                 TextButton.icon(

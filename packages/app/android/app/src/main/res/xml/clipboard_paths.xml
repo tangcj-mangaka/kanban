@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只开放缓存目录的根：剪贴板组件把要复制的图写在那里（context.cacheDir）。
+     不开放整个数据目录，别的应用能读到的只有这一张图。 -->
+<paths>
+    <cache-path name="clipboard" path="." />
+</paths>
