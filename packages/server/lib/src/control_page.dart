@@ -148,7 +148,7 @@ String renderControlPage({
     <div class="actions" style="margin-top:14px">
       <button onclick="post('/api/backup')">立即备份</button>
     </div>
-    <div class="note">备份是数据目录的一份 zip 拷贝，放在同一个目录下。</div>
+    <div class="note">备份只存看板数据，不含图片附件；每天用过才备一份，只留最近两份，放在同一个目录下。</div>
   </section>
 
   <section>

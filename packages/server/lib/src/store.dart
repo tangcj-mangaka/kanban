@@ -105,6 +105,44 @@ class Store {
   void close() => _db.close();
 
   // -------------------------------------------------------------------------
+  // 备份
+  // -------------------------------------------------------------------------
+
+  /// 把整个库写成一份独立的快照文件，[path] 必须还不存在。
+  ///
+  /// **不能直接拷 `.sqlite` 文件。** 库开着 WAL：新改动先写进 `-wal`，
+  /// 攒到一定量才合并回主文件。只拷主文件的话，没合并的那部分全丢——
+  /// 以前的备份就是这么做的，结果用户那边连着几份备份停在同一个状态，
+  /// 最近好几天的改动一条都不在里面，而且没有任何报错。
+  ///
+  /// `VACUUM INTO` 读的是数据库**当前的完整内容**（WAL 里的也算），
+  /// 写出来的是一个不带 WAL、可以直接打开的文件。服务端开着的时候做也
+  /// 安全，不需要停服。
+  void snapshotTo(String path) => _db.execute('VACUUM INTO ?', [path]);
+
+  /// 上一次备份时的最大序号；从没记过就是 null。
+  ///
+  /// 用来判断「上次备份之后有没有用过」：序号没动，说明这段时间没有任何
+  /// 改动，再备一份只会把有用的旧备份挤掉。
+  int? get lastBackupSeq {
+    final rows = _db.select("SELECT value FROM meta WHERE key = 'backup_seq'");
+    if (rows.isEmpty) return null;
+    return int.tryParse(rows.first['value'] as String);
+  }
+
+  set lastBackupSeq(int? seq) {
+    if (seq == null) {
+      _db.execute("DELETE FROM meta WHERE key = 'backup_seq'");
+      return;
+    }
+    _db.execute(
+      "INSERT INTO meta (key, value) VALUES ('backup_seq', ?) "
+      "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ['$seq'],
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // op log
   // -------------------------------------------------------------------------
 

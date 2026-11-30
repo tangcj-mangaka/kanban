@@ -93,13 +93,13 @@ Future<void> main(List<String> args) async {
   await collectFiles();
   Timer.periodic(const Duration(hours: 24), (_) => collectFiles());
 
-  // 自动备份：开机补一次，之后每小时问一次「够 24 小时了吗」。
+  // 自动备份：开机问一次，之后每小时问一次「今天备过没有、用过没有」。
   //
-  // 频繁问、按上次备份时间决定做不做，比「每 24 小时干一次」可靠——
+  // 频繁问、按条件决定做不做，比「每 24 小时干一次」可靠——
   // 见 backupIfDue 的注释。
   Future<void> autoBackup() async {
     try {
-      final file = await backupIfDue(dataDir);
+      final file = await backupIfDue(dataDir, store);
       if (file != null) _log('已自动备份到 ${p.basename(file.path)}');
     } catch (e) {
       // 备份失败不该把服务器带下去——同步比备份重要得多。
@@ -211,7 +211,7 @@ Handler _router(
 
       case 'api/backup':
         try {
-          final file = await createBackup(dataDir);
+          final file = await createBackup(dataDir, store);
           final pruned = await pruneBackups(dataDir);
           _log('已备份到 ${file.path}');
           return _json({
