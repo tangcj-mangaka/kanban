@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../responsive.dart';
+import '../tags/hue_ring.dart';
 import '../theme/app_theme.dart';
 import '../theme/palette.dart';
 
@@ -54,8 +55,11 @@ class SwatchChoice {
 /// 从预设色板里挑一色。返回 null 表示**取消**，返回 [SwatchChoice] 且
 /// key 为 null 表示**选了「无色」**。
 ///
-/// 不提供任意取色器：个人取色十有八九会把画布搞得很花，预设色板能保证
-/// 怎么点都好看，深浅两个主题下也各有一套经过对比度校验的值。
+/// 卡片和看板只给预设色：个人取色十有八九会把画布搞得很花，预设色板能
+/// 保证怎么点都好看，深浅两个主题下也各有一套经过对比度校验的值。
+///
+/// 标签另外能挑自定义色相（[allowCustomHue]）：标签多了以后 12 色不够分。
+/// 只放开色相，明暗由程序定死，所以照样怎么挑都看得清。
 Future<SwatchChoice?> pickSwatch(
   BuildContext context, {
   String? current,
@@ -64,19 +68,41 @@ Future<SwatchChoice?> pickSwatch(
   /// 卡片和看板可以没有颜色；**标签不行**——标签的颜色是它在分组视图和
   /// 卡片上的识别标志，没颜色就没法认。设计里定的是标签必须有色，默认给灰。
   bool allowNone = true,
+  /// 下面加一个色相环。只有标签用。
+  bool allowCustomHue = false,
+  /// 色相环旁边那枚样品标签上写的字，一般就是标签名。
+  String previewLabel = '标签',
 }) {
   return showDialog<SwatchChoice>(
     context: context,
     builder: (context) {
+      final grid = SwatchGrid(
+        current: current,
+        allowNone: allowNone,
+        onPick: (key) => Navigator.pop(context, SwatchChoice(key)),
+      );
       return AlertDialog(
         title: const Text('选择颜色'),
         content: SizedBox(
           width: dialogWidth(context, 328),
-          child: SwatchGrid(
-            current: current,
-            allowNone: allowNone,
-            onPick: (key) => Navigator.pop(context, SwatchChoice(key)),
-          ),
+          child: allowCustomHue
+              ? SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      grid,
+                      const SizedBox(height: 18),
+                      _CustomHuePicker(
+                        current: current,
+                        label: previewLabel,
+                        onPick: (key) =>
+                            Navigator.pop(context, SwatchChoice(key)),
+                      ),
+                    ],
+                  ),
+                )
+              : grid,
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -84,6 +110,107 @@ Future<SwatchChoice?> pickSwatch(
       );
     },
   );
+}
+
+/// 预设色在色相环上大致的位置。
+///
+/// 当前是预设色时，色相环的把手从这里起步——从相近的颜色开始微调，
+/// 比每次都从红色开始找方便。数值是拿 OKLCH 量出来的。
+const Map<String, int> _presetHue = {
+  'red': 30,
+  'orange': 58,
+  'yellow': 88,
+  'lime': 127,
+  'green': 151,
+  'teal': 191,
+  'blue': 255,
+  'indigo': 275,
+  'purple': 307,
+  'pink': 357,
+  'brown': 65,
+};
+
+/// 「自定义颜色」那一块：左边色相环，右边样品标签和确定按钮。
+///
+/// 预设色点一下就选中，这里不行：拖着挑的时候每一下都关掉对话框没法用，
+/// 所以挑好了要点「用这个颜色」。
+class _CustomHuePicker extends StatefulWidget {
+  final String? current;
+  final String label;
+  final ValueChanged<String> onPick;
+
+  const _CustomHuePicker({
+    required this.current,
+    required this.label,
+    required this.onPick,
+  });
+
+  @override
+  State<_CustomHuePicker> createState() => _CustomHuePickerState();
+}
+
+class _CustomHuePickerState extends State<_CustomHuePicker> {
+  late int _hue =
+      hueOf(widget.current) ?? _presetHue[widget.current] ?? 210;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final k = theme.kanban;
+    final accent = hueTones(_hue, theme.brightness).accent;
+    final isCurrent = hueOf(widget.current) == _hue;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '自定义颜色',
+          style: theme.textTheme.labelLarge?.copyWith(color: k.cardBody),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            HueRing(hue: _hue, onChanged: (h) => setState(() => _hue = h)),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 样品：和卡片、分组视图里的标签同一个画法。
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: k.isDark ? 0.24 : 0.18),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: isCurrent
+                        ? null
+                        : () => widget.onPick(hueKey(_hue)),
+                    child: Text(isCurrent ? '正在用' : '用这个颜色'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// 色板本身，不带对话框外壳。

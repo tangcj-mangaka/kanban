@@ -81,9 +81,9 @@ class KanbanColors extends ThemeExtension<KanbanColors> {
     return kSwatchByKey[key]?.tones(brightness).surface ?? cardPlain;
   }
 
-  /// 标签色点、色块用的饱和色。
+  /// 标签色点、色块用的饱和色。预设色和自定义色相（`hue:215`）都认。
   Color accent(String? key) {
-    return kSwatchByKey[key]?.tones(brightness).accent ??
+    return tonesForKey(key, brightness)?.accent ??
         kSwatchByKey['gray']!.tones(brightness).accent;
   }
 

@@ -153,7 +153,13 @@ class _TagTile extends ConsumerWidget {
             message: '改颜色',
             child: InkWell(
               onTap: () async {
-                final choice = await pickSwatch(context, current: tag.color, allowNone: false);
+                final choice = await pickSwatch(
+                  context,
+                  current: tag.color,
+                  allowNone: false,
+                  allowCustomHue: true,
+                  previewLabel: tag.name,
+                );
                 if (choice?.key != null) {
                   await ref
                       .read(repositoryProvider)
@@ -216,7 +222,13 @@ class _TagTile extends ConsumerWidget {
         );
         if (name != null) await repo.renameTag(boardId, tag.id, name);
       case 'color':
-        final choice = await pickSwatch(context, current: tag.color, allowNone: false);
+        final choice = await pickSwatch(
+                  context,
+                  current: tag.color,
+                  allowNone: false,
+                  allowCustomHue: true,
+                  previewLabel: tag.name,
+                );
         if (choice?.key != null) {
           await repo.setTagColor(boardId, tag.id, choice!.key!);
         }
