@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'providers.dart';
 import 'ui/board/board_view.dart';
+import 'ui/grouped/group_sort.dart';
 
 /// 两个入口共用的启动流程。
 ///
@@ -45,6 +46,9 @@ class _KeepAlive extends ConsumerWidget {
     // 「上次用的视图」读盘是异步的。在这儿先watch 一下，启动时就开始读，
     // 而不是等用户点进看板那一刻——否则第一块板会先闪一下画布再跳到分组。
     ref.watch(boardViewProvider);
+    // 每块看板的列内排序也一样：点进看板时要已经读好，不然手动排好的
+    // 列会先按「最近修改」排一下，再跳成手动顺序。
+    ref.watch(groupSortsProvider);
     return child;
   }
 }

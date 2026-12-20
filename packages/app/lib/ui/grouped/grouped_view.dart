@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared/shared.dart';
 
 import '../board/board_search.dart';
 import '../board/done_filter.dart';
@@ -14,21 +15,10 @@ import '../responsive.dart';
 import '../attachment_image.dart';
 import '../done_box.dart';
 import '../theme/app_theme.dart';
+import 'group_sort.dart';
+import 'manual_order.dart';
 
-/// 列内排序方式。
-///
-/// 这里不能手动拖，所以必须有个自动规则。
-enum GroupSort {
-  updated('最近修改'),
-  created('创建时间'),
-  position('画布位置'),
-  title('标题'),
-  due('截止日期');
-
-  final String label;
-
-  const GroupSort(this.label);
-}
+export 'group_sort.dart' show GroupSort;
 
 /// 分组视图 —— 按标签自动分列的**透视图**。
 ///
@@ -63,8 +53,21 @@ class GroupedView extends ConsumerStatefulWidget {
 }
 
 class _GroupedViewState extends ConsumerState<GroupedView> {
-  GroupSort _sort = GroupSort.updated;
   bool _showEmpty = false;
+
+  /// 刚写出去、数据库还没回过来的手动顺序。
+  ///
+  /// 写库到界面收到新数据之间隔着一两帧。切到「手动」那一下尤其要命：
+  /// 排序方式已经变了、起点顺序还没到，这一两帧里整列会按「没排过」的
+  /// 规矩乱排一下再跳回来——就是闪。所以写的同时先在这里记一份，界面
+  /// 优先用它；对应的数据流一回来（数据就是我们刚写的那些）就清掉。
+  ///
+  /// 分成两份，因为它们从两条不同的数据流回来：有标签的列走卡片—标签
+  /// 关系，「未分类」走卡片本身。
+  final Map<String, double> _pendingTagOrders = {};
+  final Map<String, double> _pendingUntagged = {};
+  Map<String, double>? _tagOrdersSeen;
+  List<CardRow>? _cardsSeen;
 
   final _pageController = PageController();
   int _page = 0;
@@ -86,25 +89,62 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
     final cardTags =
         ref.watch(cardTagMapProvider(widget.boardId)).value ??
         const <String, List<String>>{};
+    final tagOrders =
+        ref.watch(cardTagOrdersProvider(widget.boardId)).value ??
+        const <String, double>{};
     final commentCounts =
         ref.watch(commentCountsProvider(widget.boardId)).value ?? const {};
     final covers =
         ref.watch(cardCoversProvider(widget.boardId)).value ??
         const <String, AttachmentRow>{};
+    final sort =
+        ref.watch(groupSortsProvider)[widget.boardId] ?? GroupSort.updated;
+
+    // 数据流回来了，说明刚写的已经落库，临时记的那份可以扔了。
+    if (!identical(tagOrders, _tagOrdersSeen)) {
+      _tagOrdersSeen = tagOrders;
+      _pendingTagOrders.clear();
+    }
+    if (!identical(cards, _cardsSeen)) {
+      _cardsSeen = cards;
+      _pendingUntagged.clear();
+    }
 
     final compact = isCompact(context);
-    final matched = cards
-        .where(widget.search.matches)
-        .where((c) => widget.doneFilter.accepts(cardIsDone: c.done))
-        .toList();
-    final columns = _buildColumns(matched, tags, cardTags);
+    bool isVisible(CardRow c) =>
+        widget.search.matches(c) &&
+        widget.doneFilter.accepts(cardIsDone: c.done);
+    final columns = _buildColumns(
+      cards,
+      tags,
+      cardTags,
+      sort: sort,
+      tagOrders: tagOrders,
+      isVisible: isVisible,
+    );
     final visible = _showEmpty
         ? columns
         : columns.where((c) => c.cards.isNotEmpty).toList();
 
+    void move(_ColumnData column, CardRow card, {required bool up}) => _move(
+      columns,
+      column,
+      card,
+      up: up,
+      sort: sort,
+      tagOrders: tagOrders,
+      isVisible: isVisible,
+    );
+
     return Column(
       children: [
-        _toolbar(theme, k, hiddenCount: columns.length - visible.length),
+        _toolbar(
+          theme,
+          k,
+          hiddenCount: columns.length - visible.length,
+          sort: sort,
+          onSort: (s) => _setSort(s, from: sort, columns: columns),
+        ),
         if (compact && tags.isNotEmpty && visible.isNotEmpty)
           _ColumnTabs(
             columns: visible,
@@ -138,6 +178,7 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
                       tagById: {for (final t in tags) t.id: t},
                       commentCounts: commentCounts,
                       covers: covers,
+                      onMove: move,
                       showHeader: false,
                       fullWidth: true,
                     ),
@@ -155,6 +196,7 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
                     tagById: {for (final t in tags) t.id: t},
                     commentCounts: commentCounts,
                     covers: covers,
+                    onMove: move,
                   ),
                 ),
         ),
@@ -162,7 +204,13 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
     );
   }
 
-  Widget _toolbar(ThemeData theme, KanbanColors k, {required int hiddenCount}) {
+  Widget _toolbar(
+    ThemeData theme,
+    KanbanColors k, {
+    required int hiddenCount,
+    required GroupSort sort,
+    required ValueChanged<GroupSort> onSort,
+  }) {
     return Container(
       // 三个视图的工具条内边距要一致（16/8）——切换视图时高度一变，
       // 下面整块内容会跟着跳一下。
@@ -210,8 +258,8 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
           const SizedBox(width: 4),
           PopupMenuButton<GroupSort>(
             tooltip: '列内排序方式',
-            initialValue: _sort,
-            onSelected: (s) => setState(() => _sort = s),
+            initialValue: sort,
+            onSelected: onSort,
             itemBuilder: (_) => [
               for (final s in GroupSort.values)
                 PopupMenuItem(value: s, child: Text(s.label)),
@@ -224,7 +272,7 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
                   Icon(Icons.sort, size: 15, color: k.cardBody),
                   const SizedBox(width: 5),
                   Text(
-                    _sort.label,
+                    sort.label,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: k.cardBody,
                     ),
@@ -246,29 +294,56 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
   List<_ColumnData> _buildColumns(
     List<CardRow> cards,
     List<TagRow> tags,
-    Map<String, List<String>> cardTags,
-  ) {
-    final columns = [
+    Map<String, List<String>> cardTags, {
+    required GroupSort sort,
+    required Map<String, double> tagOrders,
+    required bool Function(CardRow) isVisible,
+  }) {
+    _ColumnData column(TagRow? tag, Iterable<CardRow> members) {
+      final orderOf = _orderOf(tag?.id, tagOrders);
+      final all = sort == GroupSort.manual
+          ? sortManually(members, orderOf)
+          : _sorted(members, sort);
+      // 挪动作用在哪个顺序上：排过的列就是手动顺序；从没排过的列，
+      // 切过去时以眼下看到的顺序为起点（seed），挪动也就照着它算。
+      final seeds = sort == GroupSort.manual ? null : seedColumn(all, orderOf);
+      return _ColumnData(
+        tag: tag,
+        cards: all.where(isVisible).toList(),
+        all: all,
+        manual: seeds != null ? all : sortManually(members, orderOf),
+        seeds: seeds,
+        isVisible: isVisible,
+      );
+    }
+
+    return [
       for (final tag in tags)
-        _ColumnData(
-          tag: tag,
-          cards: _sorted(
-            cards.where((c) => (cardTags[c.id] ?? const []).contains(tag.id)),
-          ),
+        column(
+          tag,
+          cards.where((c) => (cardTags[c.id] ?? const []).contains(tag.id)),
         ),
-      _ColumnData(
-        tag: null,
-        cards: _sorted(
-          cards.where((c) => (cardTags[c.id] ?? const []).isEmpty),
-        ),
-      ),
+      column(null, cards.where((c) => (cardTags[c.id] ?? const []).isEmpty)),
     ];
-    return columns;
   }
 
-  List<CardRow> _sorted(Iterable<CardRow> cards) {
+  /// 某一列里，一张卡的手动序号。刚写出去、还没回来的优先。
+  double? Function(CardRow) _orderOf(
+    String? tagId,
+    Map<String, double> tagOrders,
+  ) {
+    if (tagId == null) {
+      return (c) => _pendingUntagged[c.id] ?? c.untaggedOrder;
+    }
+    return (c) {
+      final key = cardTagId(c.id, tagId);
+      return _pendingTagOrders[key] ?? tagOrders[key];
+    };
+  }
+
+  List<CardRow> _sorted(Iterable<CardRow> cards, GroupSort sort) {
     final list = cards.toList();
-    list.sort(switch (_sort) {
+    list.sort(switch (sort) {
       // 刚动过的排最上面，这是最常用的
       GroupSort.updated => (a, b) => b.updatedAt.compareTo(a.updatedAt),
       GroupSort.created => (a, b) => b.createdAt.compareTo(a.createdAt),
@@ -286,17 +361,141 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
         (_, null) => -1,
         (final x?, final y?) => x.compareTo(y),
       },
+      // 手动排序不走这里，见 _buildColumns。
+      GroupSort.manual => (a, b) => 0,
     });
     return list;
+  }
+
+  /// 换排序方式。切到「手动」时，先给从没排过的列定下起点。
+  Future<void> _setSort(
+    GroupSort to, {
+    required GroupSort from,
+    required List<_ColumnData> columns,
+  }) async {
+    if (to == from) return;
+    if (to == GroupSort.manual) {
+      await _write([
+        for (final column in columns)
+          for (final e in (column.seeds ?? const <String, double>{}).entries)
+            (cardId: e.key, tagId: column.tag?.id, order: e.value),
+      ]);
+    }
+    ref.read(groupSortsProvider.notifier).set(widget.boardId, to);
+  }
+
+  /// 上移 / 下移一格。
+  ///
+  /// 不在「手动」排序时，顺带切过去：先把所有从没排过的列按眼下看到的
+  /// 顺序定下来，再挪这一张。这样切换前后，除了被挪的这张，什么都不动。
+  Future<void> _move(
+    List<_ColumnData> columns,
+    _ColumnData column,
+    CardRow card, {
+    required bool up,
+    required GroupSort sort,
+    required Map<String, double> tagOrders,
+    required bool Function(CardRow) isVisible,
+  }) async {
+    final switching = sort != GroupSort.manual;
+    final tagId = column.tag?.id;
+    final base = _orderOf(tagId, tagOrders);
+    final seeds = column.seeds;
+    final updates = moveOneStep(
+      column: column.manual,
+      orderOf: seeds == null ? base : (c) => seeds[c.id] ?? base(c),
+      cardId: card.id,
+      up: up,
+      isVisible: isVisible,
+    );
+    if (updates.isEmpty) return;
+
+    await _write([
+      if (switching)
+        for (final other in columns)
+          if (!identical(other, column))
+            for (final e in (other.seeds ?? const <String, double>{}).entries)
+              (cardId: e.key, tagId: other.tag?.id, order: e.value),
+      // 这一列：起点（如果有）叠上这次挪动。
+      for (final e in {...?seeds, ...updates}.entries)
+        (cardId: e.key, tagId: tagId, order: e.value),
+    ]);
+
+    if (!switching) return;
+    ref.read(groupSortsProvider.notifier).set(widget.boardId, GroupSort.manual);
+    if (!mounted) return;
+    // 排序方式在工具条上悄悄变了，说一句，免得用户以为自己点错了什么。
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('已切换到「手动」排序，以后这块看板都按你排的顺序显示'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+
+  /// 写顺序：先记在本地让界面立刻按新顺序画，再落库。
+  Future<void> _write(
+    List<({String cardId, String? tagId, double order})> changes,
+  ) async {
+    if (changes.isEmpty) return;
+    setState(() {
+      for (final c in changes) {
+        if (c.tagId == null) {
+          _pendingUntagged[c.cardId] = c.order;
+        } else {
+          _pendingTagOrders[cardTagId(c.cardId, c.tagId!)] = c.order;
+        }
+      }
+    });
+    await ref.read(repositoryProvider).setManualOrders(widget.boardId, changes);
   }
 }
 
 class _ColumnData {
   /// null 表示「未分类」列。
   final TagRow? tag;
+
+  /// 显示出来的卡片（按当前排序，并经过搜索、完成状态过滤）。
   final List<CardRow> cards;
 
-  const _ColumnData({required this.tag, required this.cards});
+  /// 整列，按当前排序，没过滤。
+  final List<CardRow> all;
+
+  /// 「上移」「下移」作用在这个顺序上：排过的列是手动顺序，从没排过的列
+  /// 是眼下看到的顺序（切过去时它就是起点）。
+  final List<CardRow> manual;
+
+  /// 切到「手动」时要给这一列写的起点序号；null 表示不用写（已经排过，
+  /// 或者本来就在手动排序下）。
+  final Map<String, double>? seeds;
+
+  final bool Function(CardRow) isVisible;
+
+  const _ColumnData({
+    required this.tag,
+    required this.cards,
+    required this.all,
+    required this.manual,
+    required this.seeds,
+    required this.isVisible,
+  });
+
+  /// 在用户看得见的范围里，这张卡上面 / 下面还有没有卡可以越过。
+  bool canMove(CardRow card, {required bool up}) {
+    final i = manual.indexWhere((c) => c.id == card.id);
+    if (i < 0) return false;
+    if (up) {
+      for (var j = i - 1; j >= 0; j--) {
+        if (isVisible(manual[j])) return true;
+      }
+    } else {
+      for (var j = i + 1; j < manual.length; j++) {
+        if (isVisible(manual[j])) return true;
+      }
+    }
+    return false;
+  }
 }
 
 class _Column extends ConsumerWidget {
@@ -306,6 +505,10 @@ class _Column extends ConsumerWidget {
   final Map<String, TagRow> tagById;
   final Map<String, int> commentCounts;
   final Map<String, AttachmentRow> covers;
+
+  /// 卡片菜单里的「上移」「下移」。
+  final void Function(_ColumnData column, CardRow card, {required bool up})
+  onMove;
 
   /// 手机上列名显示在顶部的标签条里，列自己就不用再画一遍标题。
   final bool showHeader;
@@ -320,6 +523,7 @@ class _Column extends ConsumerWidget {
     required this.tagById,
     required this.commentCounts,
     required this.covers,
+    required this.onMove,
     this.showHeader = true,
     this.fullWidth = false,
   });
@@ -406,6 +610,12 @@ class _Column extends ConsumerWidget {
                         otherTags: others,
                         commentCount: commentCounts[card.id] ?? 0,
                         cover: covers[card.id],
+                        onMoveUp: column.canMove(card, up: true)
+                            ? () => onMove(column, card, up: true)
+                            : null,
+                        onMoveDown: column.canMove(card, up: false)
+                            ? () => onMove(column, card, up: false)
+                            : null,
                       );
                     },
                   ),
@@ -462,12 +672,18 @@ class _GroupedCardTile extends ConsumerWidget {
   /// 封面图（第一张图片附件）。
   final AttachmentRow? cover;
 
+  /// 在这一列里上移 / 下移一格。null 表示已经到顶 / 到底，菜单项置灰。
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
+
   const _GroupedCardTile({
     required this.boardId,
     required this.card,
     required this.otherTags,
     required this.commentCount,
     required this.cover,
+    required this.onMoveUp,
+    required this.onMoveDown,
   });
 
   @override
@@ -550,21 +766,32 @@ class _GroupedCardTile extends ConsumerWidget {
                                 Icons.more_horiz,
                                 color: k.cardBody.withValues(alpha: 0.7),
                               ),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(
                                   value: 'detail',
                                   child: Text('打开详情'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'tags',
                                   child: Text('改标签'),
                                 ),
+                                // 只在这一列里挪。同一张卡在别的列里的位置不受影响。
                                 PopupMenuItem(
+                                  value: 'up',
+                                  enabled: onMoveUp != null,
+                                  child: const Text('上移'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'down',
+                                  enabled: onMoveDown != null,
+                                  child: const Text('下移'),
+                                ),
+                                const PopupMenuItem(
                                   value: 'move',
                                   child: Text('搬到别的看板…'),
                                 ),
-                                PopupMenuDivider(),
-                                PopupMenuItem(
+                                const PopupMenuDivider(),
+                                const PopupMenuItem(
                                   value: 'archive',
                                   child: Text('收进干草仓库'),
                                 ),
@@ -686,6 +913,10 @@ class _GroupedCardTile extends ConsumerWidget {
         await showCardDetail(context, boardId, card.id);
       case 'tags':
         await showCardTagPicker(context, ref, boardId, card.id);
+      case 'up':
+        onMoveUp?.call();
+      case 'down':
+        onMoveDown?.call();
       case 'move':
         await moveCardFrom(context, ref, cardId: card.id, boardId: boardId);
       case 'archive':

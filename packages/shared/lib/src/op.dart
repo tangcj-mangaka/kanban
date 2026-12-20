@@ -88,6 +88,12 @@ abstract final class CardF {
   static const start = 'start';
   static const due = 'due';
 
+  /// 卡片在分组视图「未分类」那一列里的手动顺序。
+  ///
+  /// 有标签的列，顺序存在卡片—标签关系上（见 [CardTagF.sortOrder]）；
+  /// 「未分类」没有这层关系可挂，只好挂在卡片自己身上。
+  static const untaggedOrder = 'untagged_order';
+
   static const createdAt = 'created_at';
   static const updatedAt = 'updated_at';
   static const deleted = kDeleted;
@@ -98,6 +104,14 @@ abstract final class CardTagF {
   static const cardId = 'card_id';
   static const tagId = 'tag_id';
   static const deleted = kDeleted;
+
+  /// 这张卡片在这个标签那一列里的手动顺序。越小越靠上；null 表示没手动
+  /// 排过，显示在最上面。
+  ///
+  /// 存在「卡片—标签」这层关系上而不是卡片上：一张卡常常同时挂好几个
+  /// 标签、出现在好几列里，用户要的是**每列各排各的**——在「观望的」里
+  /// 往上挪，「万代」那列不该跟着动。
+  static const sortOrder = 'sort_order';
 }
 
 abstract final class AttachmentF {

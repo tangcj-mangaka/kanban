@@ -172,6 +172,9 @@ class Cards extends Table {
   /// 只有开始时间没有截止时间的卡片，谈不上「进度」。
   IntColumn get due => integer().nullable()();
 
+  /// 分组视图「未分类」列里的手动顺序。null 表示没手动排过。
+  RealColumn get untaggedOrder => real().nullable()();
+
   IntColumn get createdAt => integer().withDefault(const Constant(0))();
   IntColumn get updatedAt => integer().withDefault(const Constant(0))();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
@@ -194,6 +197,9 @@ class CardTags extends Table {
   TextColumn get cardId => text()();
   TextColumn get tagId => text()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  /// 这张卡在这个标签那一列里的手动顺序。null 表示没手动排过。
+  RealColumn get sortOrder => real().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

@@ -2261,6 +2261,17 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _untaggedOrderMeta = const VerificationMeta(
+    'untaggedOrder',
+  );
+  @override
+  late final GeneratedColumn<double> untaggedOrder = GeneratedColumn<double>(
+    'untagged_order',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2316,6 +2327,7 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
     archived,
     start,
     due,
+    untaggedOrder,
     createdAt,
     updatedAt,
     deleted,
@@ -2408,6 +2420,15 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
         due.isAcceptableOrUnknown(data['due']!, _dueMeta),
       );
     }
+    if (data.containsKey('untagged_order')) {
+      context.handle(
+        _untaggedOrderMeta,
+        untaggedOrder.isAcceptableOrUnknown(
+          data['untagged_order']!,
+          _untaggedOrderMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2491,6 +2512,10 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
         DriftSqlType.int,
         data['${effectivePrefix}due'],
       ),
+      untaggedOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}untagged_order'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
@@ -2550,6 +2575,9 @@ class CardRow extends DataClass implements Insertable<CardRow> {
   /// 超时变红、进时间轴，都以它为准。**它是进时间轴的门槛**——
   /// 只有开始时间没有截止时间的卡片，谈不上「进度」。
   final int? due;
+
+  /// 分组视图「未分类」列里的手动顺序。null 表示没手动排过。
+  final double? untaggedOrder;
   final int createdAt;
   final int updatedAt;
   final bool deleted;
@@ -2568,6 +2596,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     required this.archived,
     this.start,
     this.due,
+    this.untaggedOrder,
     required this.createdAt,
     required this.updatedAt,
     required this.deleted,
@@ -2595,6 +2624,9 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     if (!nullToAbsent || due != null) {
       map['due'] = Variable<int>(due);
     }
+    if (!nullToAbsent || untaggedOrder != null) {
+      map['untagged_order'] = Variable<double>(untaggedOrder);
+    }
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
     map['deleted'] = Variable<bool>(deleted);
@@ -2621,6 +2653,9 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           ? const Value.absent()
           : Value(start),
       due: due == null && nullToAbsent ? const Value.absent() : Value(due),
+      untaggedOrder: untaggedOrder == null && nullToAbsent
+          ? const Value.absent()
+          : Value(untaggedOrder),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       deleted: Value(deleted),
@@ -2647,6 +2682,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       archived: serializer.fromJson<bool>(json['archived']),
       start: serializer.fromJson<int?>(json['start']),
       due: serializer.fromJson<int?>(json['due']),
+      untaggedOrder: serializer.fromJson<double?>(json['untaggedOrder']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       deleted: serializer.fromJson<bool>(json['deleted']),
@@ -2670,6 +2706,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       'archived': serializer.toJson<bool>(archived),
       'start': serializer.toJson<int?>(start),
       'due': serializer.toJson<int?>(due),
+      'untaggedOrder': serializer.toJson<double?>(untaggedOrder),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'deleted': serializer.toJson<bool>(deleted),
@@ -2691,6 +2728,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     bool? archived,
     Value<int?> start = const Value.absent(),
     Value<int?> due = const Value.absent(),
+    Value<double?> untaggedOrder = const Value.absent(),
     int? createdAt,
     int? updatedAt,
     bool? deleted,
@@ -2709,6 +2747,9 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     archived: archived ?? this.archived,
     start: start.present ? start.value : this.start,
     due: due.present ? due.value : this.due,
+    untaggedOrder: untaggedOrder.present
+        ? untaggedOrder.value
+        : this.untaggedOrder,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deleted: deleted ?? this.deleted,
@@ -2729,6 +2770,9 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       archived: data.archived.present ? data.archived.value : this.archived,
       start: data.start.present ? data.start.value : this.start,
       due: data.due.present ? data.due.value : this.due,
+      untaggedOrder: data.untaggedOrder.present
+          ? data.untaggedOrder.value
+          : this.untaggedOrder,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
@@ -2752,6 +2796,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           ..write('archived: $archived, ')
           ..write('start: $start, ')
           ..write('due: $due, ')
+          ..write('untaggedOrder: $untaggedOrder, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted')
@@ -2775,6 +2820,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     archived,
     start,
     due,
+    untaggedOrder,
     createdAt,
     updatedAt,
     deleted,
@@ -2797,6 +2843,7 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           other.archived == this.archived &&
           other.start == this.start &&
           other.due == this.due &&
+          other.untaggedOrder == this.untaggedOrder &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.deleted == this.deleted);
@@ -2817,6 +2864,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
   final Value<bool> archived;
   final Value<int?> start;
   final Value<int?> due;
+  final Value<double?> untaggedOrder;
   final Value<int> createdAt;
   final Value<int> updatedAt;
   final Value<bool> deleted;
@@ -2836,6 +2884,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     this.archived = const Value.absent(),
     this.start = const Value.absent(),
     this.due = const Value.absent(),
+    this.untaggedOrder = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deleted = const Value.absent(),
@@ -2856,6 +2905,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     this.archived = const Value.absent(),
     this.start = const Value.absent(),
     this.due = const Value.absent(),
+    this.untaggedOrder = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deleted = const Value.absent(),
@@ -2877,6 +2927,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     Expression<bool>? archived,
     Expression<int>? start,
     Expression<int>? due,
+    Expression<double>? untaggedOrder,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<bool>? deleted,
@@ -2897,6 +2948,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
       if (archived != null) 'archived': archived,
       if (start != null) 'start': start,
       if (due != null) 'due': due,
+      if (untaggedOrder != null) 'untagged_order': untaggedOrder,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deleted != null) 'deleted': deleted,
@@ -2919,6 +2971,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     Value<bool>? archived,
     Value<int?>? start,
     Value<int?>? due,
+    Value<double?>? untaggedOrder,
     Value<int>? createdAt,
     Value<int>? updatedAt,
     Value<bool>? deleted,
@@ -2939,6 +2992,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
       archived: archived ?? this.archived,
       start: start ?? this.start,
       due: due ?? this.due,
+      untaggedOrder: untaggedOrder ?? this.untaggedOrder,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deleted: deleted ?? this.deleted,
@@ -2991,6 +3045,9 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     if (due.present) {
       map['due'] = Variable<int>(due.value);
     }
+    if (untaggedOrder.present) {
+      map['untagged_order'] = Variable<double>(untaggedOrder.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -3023,6 +3080,7 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
           ..write('archived: $archived, ')
           ..write('start: $start, ')
           ..write('due: $due, ')
+          ..write('untaggedOrder: $untaggedOrder, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted, ')
@@ -3080,8 +3138,19 @@ class $CardTagsTable extends CardTags
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, cardId, tagId, deleted];
+  late final GeneratedColumn<double> sortOrder = GeneratedColumn<double>(
+    'sort_order',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, cardId, tagId, deleted, sortOrder];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3121,6 +3190,12 @@ class $CardTagsTable extends CardTags
         deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
       );
     }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     return context;
   }
 
@@ -3146,6 +3221,10 @@ class $CardTagsTable extends CardTags
         DriftSqlType.bool,
         data['${effectivePrefix}deleted'],
       )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}sort_order'],
+      ),
     );
   }
 
@@ -3160,11 +3239,15 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
   final String cardId;
   final String tagId;
   final bool deleted;
+
+  /// 这张卡在这个标签那一列里的手动顺序。null 表示没手动排过。
+  final double? sortOrder;
   const CardTagRow({
     required this.id,
     required this.cardId,
     required this.tagId,
     required this.deleted,
+    this.sortOrder,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3173,6 +3256,9 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
     map['card_id'] = Variable<String>(cardId);
     map['tag_id'] = Variable<String>(tagId);
     map['deleted'] = Variable<bool>(deleted);
+    if (!nullToAbsent || sortOrder != null) {
+      map['sort_order'] = Variable<double>(sortOrder);
+    }
     return map;
   }
 
@@ -3182,6 +3268,9 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
       cardId: Value(cardId),
       tagId: Value(tagId),
       deleted: Value(deleted),
+      sortOrder: sortOrder == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sortOrder),
     );
   }
 
@@ -3195,6 +3284,7 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
       cardId: serializer.fromJson<String>(json['cardId']),
       tagId: serializer.fromJson<String>(json['tagId']),
       deleted: serializer.fromJson<bool>(json['deleted']),
+      sortOrder: serializer.fromJson<double?>(json['sortOrder']),
     );
   }
   @override
@@ -3205,6 +3295,7 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
       'cardId': serializer.toJson<String>(cardId),
       'tagId': serializer.toJson<String>(tagId),
       'deleted': serializer.toJson<bool>(deleted),
+      'sortOrder': serializer.toJson<double?>(sortOrder),
     };
   }
 
@@ -3213,11 +3304,13 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
     String? cardId,
     String? tagId,
     bool? deleted,
+    Value<double?> sortOrder = const Value.absent(),
   }) => CardTagRow(
     id: id ?? this.id,
     cardId: cardId ?? this.cardId,
     tagId: tagId ?? this.tagId,
     deleted: deleted ?? this.deleted,
+    sortOrder: sortOrder.present ? sortOrder.value : this.sortOrder,
   );
   CardTagRow copyWithCompanion(CardTagsCompanion data) {
     return CardTagRow(
@@ -3225,6 +3318,7 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
       cardId: data.cardId.present ? data.cardId.value : this.cardId,
       tagId: data.tagId.present ? data.tagId.value : this.tagId,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
     );
   }
 
@@ -3234,13 +3328,14 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
           ..write('id: $id, ')
           ..write('cardId: $cardId, ')
           ..write('tagId: $tagId, ')
-          ..write('deleted: $deleted')
+          ..write('deleted: $deleted, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, cardId, tagId, deleted);
+  int get hashCode => Object.hash(id, cardId, tagId, deleted, sortOrder);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3248,7 +3343,8 @@ class CardTagRow extends DataClass implements Insertable<CardTagRow> {
           other.id == this.id &&
           other.cardId == this.cardId &&
           other.tagId == this.tagId &&
-          other.deleted == this.deleted);
+          other.deleted == this.deleted &&
+          other.sortOrder == this.sortOrder);
 }
 
 class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
@@ -3256,12 +3352,14 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
   final Value<String> cardId;
   final Value<String> tagId;
   final Value<bool> deleted;
+  final Value<double?> sortOrder;
   final Value<int> rowid;
   const CardTagsCompanion({
     this.id = const Value.absent(),
     this.cardId = const Value.absent(),
     this.tagId = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CardTagsCompanion.insert({
@@ -3269,6 +3367,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
     required String cardId,
     required String tagId,
     this.deleted = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        cardId = Value(cardId),
@@ -3278,6 +3377,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
     Expression<String>? cardId,
     Expression<String>? tagId,
     Expression<bool>? deleted,
+    Expression<double>? sortOrder,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3285,6 +3385,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
       if (cardId != null) 'card_id': cardId,
       if (tagId != null) 'tag_id': tagId,
       if (deleted != null) 'deleted': deleted,
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3294,6 +3395,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
     Value<String>? cardId,
     Value<String>? tagId,
     Value<bool>? deleted,
+    Value<double?>? sortOrder,
     Value<int>? rowid,
   }) {
     return CardTagsCompanion(
@@ -3301,6 +3403,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
       cardId: cardId ?? this.cardId,
       tagId: tagId ?? this.tagId,
       deleted: deleted ?? this.deleted,
+      sortOrder: sortOrder ?? this.sortOrder,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3320,6 +3423,9 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
     if (deleted.present) {
       map['deleted'] = Variable<bool>(deleted.value);
     }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<double>(sortOrder.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3333,6 +3439,7 @@ class CardTagsCompanion extends UpdateCompanion<CardTagRow> {
           ..write('cardId: $cardId, ')
           ..write('tagId: $tagId, ')
           ..write('deleted: $deleted, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6265,6 +6372,7 @@ typedef $$CardsTableCreateCompanionBuilder =
       Value<bool> archived,
       Value<int?> start,
       Value<int?> due,
+      Value<double?> untaggedOrder,
       Value<int> createdAt,
       Value<int> updatedAt,
       Value<bool> deleted,
@@ -6286,6 +6394,7 @@ typedef $$CardsTableUpdateCompanionBuilder =
       Value<bool> archived,
       Value<int?> start,
       Value<int?> due,
+      Value<double?> untaggedOrder,
       Value<int> createdAt,
       Value<int> updatedAt,
       Value<bool> deleted,
@@ -6367,6 +6476,11 @@ class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
 
   ColumnFilters<int> get due => $composableBuilder(
     column: $table.due,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get untaggedOrder => $composableBuilder(
+    column: $table.untaggedOrder,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6465,6 +6579,11 @@ class $$CardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get untaggedOrder => $composableBuilder(
+    column: $table.untaggedOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6532,6 +6651,11 @@ class $$CardsTableAnnotationComposer
   GeneratedColumn<int> get due =>
       $composableBuilder(column: $table.due, builder: (column) => column);
 
+  GeneratedColumn<double> get untaggedOrder => $composableBuilder(
+    column: $table.untaggedOrder,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -6584,6 +6708,7 @@ class $$CardsTableTableManager
                 Value<bool> archived = const Value.absent(),
                 Value<int?> start = const Value.absent(),
                 Value<int?> due = const Value.absent(),
+                Value<double?> untaggedOrder = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
@@ -6603,6 +6728,7 @@ class $$CardsTableTableManager
                 archived: archived,
                 start: start,
                 due: due,
+                untaggedOrder: untaggedOrder,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deleted: deleted,
@@ -6624,6 +6750,7 @@ class $$CardsTableTableManager
                 Value<bool> archived = const Value.absent(),
                 Value<int?> start = const Value.absent(),
                 Value<int?> due = const Value.absent(),
+                Value<double?> untaggedOrder = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
@@ -6643,6 +6770,7 @@ class $$CardsTableTableManager
                 archived: archived,
                 start: start,
                 due: due,
+                untaggedOrder: untaggedOrder,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deleted: deleted,
@@ -6676,6 +6804,7 @@ typedef $$CardTagsTableCreateCompanionBuilder =
       required String cardId,
       required String tagId,
       Value<bool> deleted,
+      Value<double?> sortOrder,
       Value<int> rowid,
     });
 typedef $$CardTagsTableUpdateCompanionBuilder =
@@ -6684,6 +6813,7 @@ typedef $$CardTagsTableUpdateCompanionBuilder =
       Value<String> cardId,
       Value<String> tagId,
       Value<bool> deleted,
+      Value<double?> sortOrder,
       Value<int> rowid,
     });
 
@@ -6713,6 +6843,11 @@ class $$CardTagsTableFilterComposer
 
   ColumnFilters<bool> get deleted => $composableBuilder(
     column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6745,6 +6880,11 @@ class $$CardTagsTableOrderingComposer
     column: $table.deleted,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CardTagsTableAnnotationComposer
@@ -6767,6 +6907,9 @@ class $$CardTagsTableAnnotationComposer
 
   GeneratedColumn<bool> get deleted =>
       $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<double> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 }
 
 class $$CardTagsTableTableManager
@@ -6804,12 +6947,14 @@ class $$CardTagsTableTableManager
                 Value<String> cardId = const Value.absent(),
                 Value<String> tagId = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<double?> sortOrder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CardTagsCompanion(
                 id: id,
                 cardId: cardId,
                 tagId: tagId,
                 deleted: deleted,
+                sortOrder: sortOrder,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6818,12 +6963,14 @@ class $$CardTagsTableTableManager
                 required String cardId,
                 required String tagId,
                 Value<bool> deleted = const Value.absent(),
+                Value<double?> sortOrder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CardTagsCompanion.insert(
                 id: id,
                 cardId: cardId,
                 tagId: tagId,
                 deleted: deleted,
+                sortOrder: sortOrder,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

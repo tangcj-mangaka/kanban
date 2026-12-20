@@ -183,6 +183,16 @@ final cardTagMapProvider = StreamProvider.family<Map<String, List<String>>, Stri
   }),
 );
 
+/// 分组视图里，每条卡片—标签关系的手动顺序。只收排过的；key 是 `卡片:标签`。
+final cardTagOrdersProvider = StreamProvider.family<Map<String, double>, String>(
+  (ref, boardId) => ref.watch(repositoryProvider).watchCardTags(boardId).map(
+    (rows) => {
+      for (final r in rows)
+        if (r.sortOrder != null) r.id: r.sortOrder!,
+    },
+  ),
+);
+
 /// 干草仓库里的卡片。
 final archivedCardsProvider = StreamProvider.family<List<CardRow>, String>(
   (ref, boardId) => ref.watch(repositoryProvider).watchArchivedCards(boardId),

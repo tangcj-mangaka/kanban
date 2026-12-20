@@ -799,6 +799,9 @@ class Repository {
         (CardF.y, y),
         (CardF.z, z),
         (CardF.updatedAt, DateTime.now().millisecondsSinceEpoch),
+        // 标签都摘了，它会落进新看板的「未分类」。旧看板上排的位置在那边
+        // 没有意义，清掉，让它和新卡片一样出现在最上面。
+        (CardF.untaggedOrder, null),
       ]) {
         await db.emit(
           boardId: toBoardId,
@@ -860,13 +863,51 @@ class Repository {
     String cardId,
     String tagId, {
     required bool on,
-  }) => db.emit(
-    boardId: boardId,
-    entity: Entity.cardTag,
-    entityId: cardTagId(cardId, tagId),
-    field: CardTagF.deleted,
-    value: !on,
-  );
+  }) => db.transaction(() async {
+    await db.emit(
+      boardId: boardId,
+      entity: Entity.cardTag,
+      entityId: cardTagId(cardId, tagId),
+      field: CardTagF.deleted,
+      value: !on,
+    );
+    // 新打上的标签，卡片出现在那一列的最上面——和「手动排序下新卡片
+    // 放最上面」同一个规矩。关系是按 卡片:标签 拼的固定 id，摘掉再打回来
+    // 是同一条记录；不清掉的话，它会带着很久以前的位置悄悄插回中间。
+    if (on) {
+      await db.emit(
+        boardId: boardId,
+        entity: Entity.cardTag,
+        entityId: cardTagId(cardId, tagId),
+        field: CardTagF.sortOrder,
+        value: null,
+      );
+    }
+  });
+
+  /// 写入分组视图里的手动顺序，一次一批、在同一个事务里。
+  ///
+  /// [tagId] 为 null 的是「未分类」列。**不动 updatedAt**：挪一下位置不算
+  /// 改了卡片，不然在「最近修改」排序下它会跳到最上面，改动记录里也会
+  /// 多出一堆「改过」。
+  Future<void> setManualOrders(
+    String boardId,
+    List<({String cardId, String? tagId, double order})> changes,
+  ) async {
+    if (changes.isEmpty) return;
+    await db.transaction(() async {
+      for (final c in changes) {
+        final tagId = c.tagId;
+        await db.emit(
+          boardId: boardId,
+          entity: tagId == null ? Entity.card : Entity.cardTag,
+          entityId: tagId == null ? c.cardId : cardTagId(c.cardId, tagId),
+          field: tagId == null ? CardF.untaggedOrder : CardTagF.sortOrder,
+          value: c.order,
+        );
+      }
+    });
+  }
 
   // -------------------------------------------------------------------------
   // 搜索

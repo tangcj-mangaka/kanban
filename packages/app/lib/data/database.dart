@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   String deviceId = 'local';
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +107,14 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(boards, column);
           await _replayField(Entity.board, field);
         }
+      }
+      // v10：分组视图里能手动排卡片了。每一列各排各的：有标签的列存在
+      // 卡片—标签关系上，「未分类」列存在卡片上。
+      if (from < 10) {
+        await m.addColumn(cardTags, cardTags.sortOrder);
+        await _replayField(Entity.cardTag, CardTagF.sortOrder);
+        await m.addColumn(cards, cards.untaggedOrder);
+        await _replayField(Entity.card, CardF.untaggedOrder);
       }
     },
   );
@@ -220,11 +228,15 @@ class AppDatabase extends _$AppDatabase {
       CardF.archived: cards.archived,
       CardF.start: cards.start,
       CardF.due: cards.due,
+      CardF.untaggedOrder: cards.untaggedOrder,
       CardF.createdAt: cards.createdAt,
       CardF.updatedAt: cards.updatedAt,
       CardF.deleted: cards.deleted,
     },
-    Entity.cardTag: {CardTagF.deleted: cardTags.deleted},
+    Entity.cardTag: {
+      CardTagF.deleted: cardTags.deleted,
+      CardTagF.sortOrder: cardTags.sortOrder,
+    },
     Entity.attachment: {
       AttachmentF.cardId: attachments.cardId,
       AttachmentF.commentId: attachments.commentId,
@@ -393,6 +405,10 @@ class AppDatabase extends _$AppDatabase {
   /// 时再算。
   Future<void> _detectConflict(Op incoming) async {
     if (incoming.seq == null || incoming.baseSeq == null) return;
+    // 分组视图里的手动顺序不算冲突。两台设备前后脚挪了同一张卡，后到的
+    // 那次说了算就行；标出「这张卡片被多台设备同时改过」只会让人去翻
+    // 改动记录，结果发现只是挪了一格。
+    if (_isOrderField(incoming)) return;
 
     final siblings =
         await (select(ops)
@@ -426,6 +442,10 @@ class AppDatabase extends _$AppDatabase {
       return;
     }
   }
+
+  static bool _isOrderField(Op op) =>
+      (op.entity == Entity.cardTag && op.field == CardTagF.sortOrder) ||
+      (op.entity == Entity.card && op.field == CardF.untaggedOrder);
 
   /// 这个 op 的字段能不能落到物化表上。
   bool _canMaterialize(Op op) =>
