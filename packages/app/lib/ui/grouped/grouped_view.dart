@@ -80,7 +80,8 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
     final theme = Theme.of(context);
     final k = theme.kanban;
 
-    final cards = ref.watch(canvasCardsProvider(widget.boardId)).value ?? const [];
+    final cards =
+        ref.watch(canvasCardsProvider(widget.boardId)).value ?? const [];
     final tags = ref.watch(boardTagsProvider(widget.boardId)).value ?? const [];
     final cardTags =
         ref.watch(cardTagMapProvider(widget.boardId)).value ??
@@ -190,7 +191,9 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
           TextButton.icon(
             onPressed: () => setState(() => _showEmpty = !_showEmpty),
             icon: Icon(
-              _showEmpty ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+              _showEmpty
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
               size: 15,
             ),
             label: Text(_showEmpty ? '隐藏空列' : '显示空列'),
@@ -326,62 +329,61 @@ class _Column extends ConsumerWidget {
     final theme = Theme.of(context);
     final k = theme.kanban;
     final tag = column.tag;
-    final accent = tag == null
-        ? k.cardBody
-        : k.accent(tag.color);
+    final accent = tag == null ? k.cardBody : k.accent(tag.color);
 
     return SizedBox(
       width: fullWidth ? double.infinity : 286,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showHeader) Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 0, 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    tag?.name ?? '未分类',
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: tag == null ? k.cardBody : null,
+          if (showHeader)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${column.cards.length}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: k.cardBody,
-                  ),
-                ),
-                const Spacer(),
-                Tooltip(
-                  message: tag == null
-                      ? '新建一张不带标签的卡片'
-                      : '新建卡片并打上「${tag.name}」',
-                  child: InkWell(
-                    onTap: () => _createCard(context, ref),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(Icons.add, size: 17, color: k.cardBody),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      tag?.name ?? '未分类',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tag == null ? k.cardBody : null,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '${column.cards.length}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: k.cardBody,
+                    ),
+                  ),
+                  const Spacer(),
+                  Tooltip(
+                    message: tag == null
+                        ? '新建一张不带标签的卡片'
+                        : '新建卡片并打上「${tag.name}」',
+                    child: InkWell(
+                      onTap: () => _createCard(context, ref),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(Icons.add, size: 17, color: k.cardBody),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           Expanded(
             child: column.cards.isEmpty
                 ? _EmptyColumn(accent: accent)
@@ -505,141 +507,165 @@ class _GroupedCardTile extends ConsumerWidget {
                     child: Container(width: 4, color: stripe),
                   ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(stripe != null ? 13 : 11, 9, 7, 9),
+                  padding: EdgeInsets.fromLTRB(
+                    stripe != null ? 13 : 11,
+                    9,
+                    7,
+                    9,
+                  ),
                   child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DoneBox(
-                    done: card.done,
-                    onTap: () => ref
-                        .read(repositoryProvider)
-                        .toggleCardDone(boardId, card.id, !card.done),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      card.title.isEmpty ? '未命名' : card.title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: card.title.isEmpty
-                            ? k.cardBody.withValues(alpha: 0.6)
-                            : k.cardTitle,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 22,
-                    height: 20,
-                    child: PopupMenuButton<String>(
-                      tooltip: '',
-                      padding: EdgeInsets.zero,
-                      iconSize: 15,
-                      icon: Icon(
-                        Icons.more_horiz,
-                        color: k.cardBody.withValues(alpha: 0.7),
-                      ),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'detail', child: Text('打开详情')),
-                        PopupMenuItem(value: 'tags', child: Text('改标签')),
-                        PopupMenuItem(value: 'move', child: Text('搬到别的看板…')),
-                        PopupMenuDivider(),
-                        PopupMenuItem(value: 'archive', child: Text('收进干草仓库')),
-                      ],
-                      onSelected: (a) => _onMenu(context, ref, a),
-                    ),
-                  ),
-                ],
-              ),
-              if (coverHash != null) ...[
-                const SizedBox(height: 7),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: AttachmentImage(
-                    hash: coverHash,
-                    fit: BoxFit.fitWidth,
-                    placeholderHeight: 84,
-                  ),
-                ),
-              ],
-              if (card.body.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    card.body,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: k.cardBody,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
-              if (otherTags.isNotEmpty || commentCount > 0 || card.due != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (card.due != null) DueBadge(card: card),
-                          for (final t in otherTags)
-                            Tooltip(
-                              message: '这张卡片也在「${t.name}」列里',
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: k
-                                      .accent(t.color)
-                                      .withValues(alpha: k.isDark ? 0.22 : 0.16),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  t.name,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: k.accent(t.color),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 10,
-                                  ),
-                                ),
+                          DoneBox(
+                            done: card.done,
+                            onTap: () => ref
+                                .read(repositoryProvider)
+                                .toggleCardDone(boardId, card.id, !card.done),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              card.title.isEmpty ? '未命名' : card.title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: card.title.isEmpty
+                                    ? k.cardBody.withValues(alpha: 0.6)
+                                    : k.cardTitle,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13.5,
+                                height: 1.35,
                               ),
                             ),
+                          ),
+                          SizedBox(
+                            width: 22,
+                            height: 20,
+                            child: PopupMenuButton<String>(
+                              tooltip: '',
+                              padding: EdgeInsets.zero,
+                              iconSize: 15,
+                              icon: Icon(
+                                Icons.more_horiz,
+                                color: k.cardBody.withValues(alpha: 0.7),
+                              ),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'detail',
+                                  child: Text('打开详情'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'tags',
+                                  child: Text('改标签'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'move',
+                                  child: Text('搬到别的看板…'),
+                                ),
+                                PopupMenuDivider(),
+                                PopupMenuItem(
+                                  value: 'archive',
+                                  child: Text('收进干草仓库'),
+                                ),
+                              ],
+                              onSelected: (a) => _onMenu(context, ref, a),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                    if (commentCount > 0) ...[
-                      Icon(
-                        Icons.mode_comment_outlined,
-                        size: 12,
-                        color: k.cardBody.withValues(alpha: 0.75),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '$commentCount',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: k.cardBody.withValues(alpha: 0.75),
-                          fontSize: 10.5,
+                      if (coverHash != null) ...[
+                        const SizedBox(height: 7),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: AttachmentImage(
+                            hash: coverHash,
+                            fit: BoxFit.fitWidth,
+                            placeholderHeight: 84,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
+                      ],
+                      if (card.body.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Text(
+                            card.body,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: k.cardBody,
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (otherTags.isNotEmpty ||
+                          commentCount > 0 ||
+                          card.due != null) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (card.due != null) DueBadge(card: card),
+                                  for (final t in otherTags)
+                                    Tooltip(
+                                      message: '这张卡片也在「${t.name}」列里',
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: k
+                                              .accent(t.color)
+                                              .withValues(
+                                                alpha: k.isDark ? 0.22 : 0.16,
+                                              ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          t.name,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: k.accent(t.color),
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 10,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (commentCount > 0) ...[
+                              Icon(
+                                Icons.mode_comment_outlined,
+                                size: 12,
+                                color: k.cardBody.withValues(alpha: 0.75),
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                '$commentCount',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: k.cardBody.withValues(alpha: 0.75),
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-              ],
-            ],
                   ),
                 ),
               ],
@@ -700,9 +726,7 @@ class _NoTagsHint extends ConsumerWidget {
               onPressed: () => Scaffold.of(context).openEndDrawer(),
               icon: const Icon(Icons.label_outline, size: 15),
               label: const Text('管理标签'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             ),
           ),
         ],
