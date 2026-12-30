@@ -39,29 +39,42 @@ class GroupedCardMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MenuAnchor(
-      menuChildren: [
-        MenuItemButton(onPressed: onOpen, child: const Text('打开详情')),
-        MenuItemButton(onPressed: onEditTags, child: const Text('改标签')),
-        _MoveSubmenu(
-          canMoveUp: canMoveUp,
-          canMoveDown: canMoveDown,
-          onMove: onMove,
+    // 焦点上，把整个菜单挂到卡片**外面**去。
+    //
+    // 默认菜单项算是卡片 InkWell 的下级，它们拿到焦点，卡片就跟着亮起
+    // 「有焦点」的灰色。选中一项后菜单当场拆掉，焦点不是一级级交还的，
+    // 卡片收不到「焦点没了」的通知，就一直灰着——用过几张灰几张。
+    return Focus(
+      parentNode: FocusScope.of(context),
+      canRequestFocus: false,
+      skipTraversal: true,
+      child: MenuAnchor(
+        menuChildren: [
+          MenuItemButton(onPressed: onOpen, child: const Text('打开详情')),
+          MenuItemButton(onPressed: onEditTags, child: const Text('改标签')),
+          _MoveSubmenu(
+            canMoveUp: canMoveUp,
+            canMoveDown: canMoveDown,
+            onMove: onMove,
+          ),
+          MenuItemButton(
+            onPressed: onMoveToBoard,
+            child: const Text('搬到别的看板…'),
+          ),
+          const Divider(height: 9),
+          MenuItemButton(onPressed: onArchive, child: const Text('收进干草仓库')),
+        ],
+        builder: (context, controller, _) => IconButton(
+          onPressed: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+          padding: EdgeInsets.zero,
+          iconSize: 15,
+          style: IconButton.styleFrom(
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: Icon(Icons.more_horiz, color: color),
         ),
-        MenuItemButton(onPressed: onMoveToBoard, child: const Text('搬到别的看板…')),
-        const Divider(height: 9),
-        MenuItemButton(onPressed: onArchive, child: const Text('收进干草仓库')),
-      ],
-      builder: (context, controller, _) => IconButton(
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
-        padding: EdgeInsets.zero,
-        iconSize: 15,
-        style: IconButton.styleFrom(
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        icon: Icon(Icons.more_horiz, color: color),
       ),
     );
   }

@@ -130,4 +130,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('上移'), findsNothing);
   });
+
+  testWidgets('在菜单里选完，卡片不能留着一层灰', (tester) async {
+    // 用户报的：对哪几张卡片用过菜单，哪几张就一直灰着。灰的是卡片
+    // InkWell 的「有焦点」高亮，只在用鼠标时显示，所以全程用鼠标点。
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    const away = Offset(700, 500);
+    await mouse.addPointer(location: away);
+    addTearDown(mouse.removePointer);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 和真的分组卡片一样：整张卡是一个 InkWell，菜单在它里面。
+              for (var i = 0; i < 2; i++)
+                Material(
+                  key: ValueKey(i),
+                  child: InkWell(
+                    onTap: () {},
+                    child: SizedBox(
+                      width: 280,
+                      height: 60,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: GroupedCardMenu(
+                          color: Colors.black,
+                          canMoveUp: true,
+                          canMoveDown: true,
+                          onMove: (how) => log.add(how.name),
+                          onOpen: () {},
+                          onEditTags: () => log.add('tags'),
+                          onMoveToBoard: () {},
+                          onArchive: () {},
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    int highlights(int card) {
+      final inside = tester.element(
+        find
+            .descendant(
+              of: find.byKey(ValueKey(card)),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      final features =
+          (Material.of(inside) as dynamic).debugInkFeatures as List? ?? [];
+      return features.where((f) => f is InkHighlight && f.active).length;
+    }
+
+    Future<void> click(Finder target) async {
+      final at = tester.getCenter(target);
+      await mouse.moveTo(at);
+      await tester.pumpAndSettle();
+      await mouse.down(at);
+      await mouse.up();
+      await tester.pumpAndSettle();
+    }
+
+    // 先确认这个量法量得出高亮，不然下面的 0 说明不了什么。
+    await mouse.moveTo(
+      tester.getTopLeft(find.byKey(const ValueKey(0))) + const Offset(20, 30),
+    );
+    await tester.pumpAndSettle();
+    expect(highlights(0), 1, reason: '鼠标停在卡片上，该有悬停高亮');
+
+    await click(find.byIcon(Icons.more_horiz).at(0));
+    await click(find.text('改标签'));
+    await click(find.byIcon(Icons.more_horiz).at(1));
+    await click(find.text('移动'));
+    await click(find.text('置顶'));
+    await mouse.moveTo(away);
+    await tester.pumpAndSettle();
+
+    expect(log, ['tags', 'top']);
+    expect([highlights(0), highlights(1)], [0, 0]);
+  });
 }
