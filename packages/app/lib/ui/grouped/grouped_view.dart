@@ -16,6 +16,7 @@ import '../attachment_image.dart';
 import '../done_box.dart';
 import '../theme/app_theme.dart';
 import 'group_sort.dart';
+import 'grouped_card_menu.dart';
 import 'manual_order.dart';
 
 export 'group_sort.dart' show GroupSort;
@@ -126,11 +127,11 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
         ? columns
         : columns.where((c) => c.cards.isNotEmpty).toList();
 
-    void move(_ColumnData column, CardRow card, {required bool up}) => _move(
+    void move(_ColumnData column, CardRow card, CardMove how) => _move(
       columns,
       column,
       card,
-      up: up,
+      how,
       sort: sort,
       tagOrders: tagOrders,
       isVisible: isVisible,
@@ -384,15 +385,15 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
     ref.read(groupSortsProvider.notifier).set(widget.boardId, to);
   }
 
-  /// 上移 / 下移一格。
+  /// 上移、下移、置顶、置底。
   ///
   /// 不在「手动」排序时，顺带切过去：先把所有从没排过的列按眼下看到的
   /// 顺序定下来，再挪这一张。这样切换前后，除了被挪的这张，什么都不动。
   Future<void> _move(
     List<_ColumnData> columns,
     _ColumnData column,
-    CardRow card, {
-    required bool up,
+    CardRow card,
+    CardMove how, {
     required GroupSort sort,
     required Map<String, double> tagOrders,
     required bool Function(CardRow) isVisible,
@@ -401,11 +402,11 @@ class _GroupedViewState extends ConsumerState<GroupedView> {
     final tagId = column.tag?.id;
     final base = _orderOf(tagId, tagOrders);
     final seeds = column.seeds;
-    final updates = moveOneStep(
+    final updates = moveCard(
       column: column.manual,
       orderOf: seeds == null ? base : (c) => seeds[c.id] ?? base(c),
       cardId: card.id,
-      up: up,
+      move: how,
       isVisible: isVisible,
     );
     if (updates.isEmpty) return;
@@ -462,7 +463,7 @@ class _ColumnData {
   /// 整列，按当前排序，没过滤。
   final List<CardRow> all;
 
-  /// 「上移」「下移」作用在这个顺序上：排过的列是手动顺序，从没排过的列
+  /// 「移动」作用在这个顺序上：排过的列是手动顺序，从没排过的列
   /// 是眼下看到的顺序（切过去时它就是起点）。
   final List<CardRow> manual;
 
@@ -484,17 +485,7 @@ class _ColumnData {
   /// 在用户看得见的范围里，这张卡上面 / 下面还有没有卡可以越过。
   bool canMove(CardRow card, {required bool up}) {
     final i = manual.indexWhere((c) => c.id == card.id);
-    if (i < 0) return false;
-    if (up) {
-      for (var j = i - 1; j >= 0; j--) {
-        if (isVisible(manual[j])) return true;
-      }
-    } else {
-      for (var j = i + 1; j < manual.length; j++) {
-        if (isVisible(manual[j])) return true;
-      }
-    }
-    return false;
+    return i >= 0 && nextVisible(manual, i, up: up, isVisible: isVisible) >= 0;
   }
 }
 
@@ -506,9 +497,8 @@ class _Column extends ConsumerWidget {
   final Map<String, int> commentCounts;
   final Map<String, AttachmentRow> covers;
 
-  /// 卡片菜单里的「上移」「下移」。
-  final void Function(_ColumnData column, CardRow card, {required bool up})
-  onMove;
+  /// 卡片菜单里的「移动」。
+  final void Function(_ColumnData column, CardRow card, CardMove how) onMove;
 
   /// 手机上列名显示在顶部的标签条里，列自己就不用再画一遍标题。
   final bool showHeader;
@@ -610,12 +600,9 @@ class _Column extends ConsumerWidget {
                         otherTags: others,
                         commentCount: commentCounts[card.id] ?? 0,
                         cover: covers[card.id],
-                        onMoveUp: column.canMove(card, up: true)
-                            ? () => onMove(column, card, up: true)
-                            : null,
-                        onMoveDown: column.canMove(card, up: false)
-                            ? () => onMove(column, card, up: false)
-                            : null,
+                        canMoveUp: column.canMove(card, up: true),
+                        canMoveDown: column.canMove(card, up: false),
+                        onMove: (how) => onMove(column, card, how),
                       );
                     },
                   ),
@@ -672,9 +659,10 @@ class _GroupedCardTile extends ConsumerWidget {
   /// 封面图（第一张图片附件）。
   final AttachmentRow? cover;
 
-  /// 在这一列里上移 / 下移一格。null 表示已经到顶 / 到底，菜单项置灰。
-  final VoidCallback? onMoveUp;
-  final VoidCallback? onMoveDown;
+  /// 在这一列里，上面 / 下面还有没有卡可以越过。没有的话对应的菜单项置灰。
+  final bool canMoveUp;
+  final bool canMoveDown;
+  final ValueChanged<CardMove> onMove;
 
   const _GroupedCardTile({
     required this.boardId,
@@ -682,8 +670,9 @@ class _GroupedCardTile extends ConsumerWidget {
     required this.otherTags,
     required this.commentCount,
     required this.cover,
-    required this.onMoveUp,
-    required this.onMoveDown,
+    required this.canMoveUp,
+    required this.canMoveDown,
+    required this.onMove,
   });
 
   @override
@@ -758,45 +747,28 @@ class _GroupedCardTile extends ConsumerWidget {
                           SizedBox(
                             width: 22,
                             height: 20,
-                            child: PopupMenuButton<String>(
-                              tooltip: '',
-                              padding: EdgeInsets.zero,
-                              iconSize: 15,
-                              icon: Icon(
-                                Icons.more_horiz,
-                                color: k.cardBody.withValues(alpha: 0.7),
+                            child: GroupedCardMenu(
+                              color: k.cardBody.withValues(alpha: 0.7),
+                              canMoveUp: canMoveUp,
+                              canMoveDown: canMoveDown,
+                              onMove: onMove,
+                              onOpen: () =>
+                                  showCardDetail(context, boardId, card.id),
+                              onEditTags: () => showCardTagPicker(
+                                context,
+                                ref,
+                                boardId,
+                                card.id,
                               ),
-                              itemBuilder: (_) => [
-                                const PopupMenuItem(
-                                  value: 'detail',
-                                  child: Text('打开详情'),
-                                ),
-                                const PopupMenuItem(
-                                  value: 'tags',
-                                  child: Text('改标签'),
-                                ),
-                                // 只在这一列里挪。同一张卡在别的列里的位置不受影响。
-                                PopupMenuItem(
-                                  value: 'up',
-                                  enabled: onMoveUp != null,
-                                  child: const Text('上移'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'down',
-                                  enabled: onMoveDown != null,
-                                  child: const Text('下移'),
-                                ),
-                                const PopupMenuItem(
-                                  value: 'move',
-                                  child: Text('搬到别的看板…'),
-                                ),
-                                const PopupMenuDivider(),
-                                const PopupMenuItem(
-                                  value: 'archive',
-                                  child: Text('收进干草仓库'),
-                                ),
-                              ],
-                              onSelected: (a) => _onMenu(context, ref, a),
+                              onMoveToBoard: () => moveCardFrom(
+                                context,
+                                ref,
+                                cardId: card.id,
+                                boardId: boardId,
+                              ),
+                              onArchive: () => ref
+                                  .read(repositoryProvider)
+                                  .archiveCard(boardId, card.id),
                             ),
                           ),
                         ],
@@ -901,27 +873,6 @@ class _GroupedCardTile extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _onMenu(
-    BuildContext context,
-    WidgetRef ref,
-    String action,
-  ) async {
-    switch (action) {
-      case 'detail':
-        await showCardDetail(context, boardId, card.id);
-      case 'tags':
-        await showCardTagPicker(context, ref, boardId, card.id);
-      case 'up':
-        onMoveUp?.call();
-      case 'down':
-        onMoveDown?.call();
-      case 'move':
-        await moveCardFrom(context, ref, cardId: card.id, boardId: boardId);
-      case 'archive':
-        await ref.read(repositoryProvider).archiveCard(boardId, card.id);
-    }
   }
 }
 

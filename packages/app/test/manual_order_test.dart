@@ -90,51 +90,51 @@ void main() {
     List<CardRow> column() => sortManually(cards, ordersOf(orders));
 
     test('上移一格', () {
-      final updates = moveOneStep(
+      final updates = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'c',
-        up: true,
+        move: CardMove.up,
       );
       expect(apply(cards, orders, updates), ['a', 'c', 'b', 'd']);
     });
 
     test('下移一格', () {
-      final updates = moveOneStep(
+      final updates = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'b',
-        up: false,
+        move: CardMove.down,
       );
       expect(apply(cards, orders, updates), ['a', 'c', 'b', 'd']);
     });
 
     test('整列都排过时，只写被挪的那一张', () {
       // 不然挪一格就是整列几十条记录，同步和改动记录都会被刷屏。
-      final updates = moveOneStep(
+      final updates = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'c',
-        up: true,
+        move: CardMove.up,
       );
       expect(updates.keys, ['c']);
     });
 
     test('挪到最上、最下也只写一张', () {
-      final toTop = moveOneStep(
+      final toTop = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'b',
-        up: true,
+        move: CardMove.up,
       );
       expect(toTop.keys, ['b']);
       expect(apply(cards, orders, toTop), ['b', 'a', 'c', 'd']);
 
-      final toBottom = moveOneStep(
+      final toBottom = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'c',
-        up: false,
+        move: CardMove.down,
       );
       expect(toBottom.keys, ['c']);
       expect(apply(cards, orders, toBottom), ['b', 'a', 'd', 'c']);
@@ -142,20 +142,20 @@ void main() {
 
     test('已经在最上面再上移、在最下面再下移，什么都不做', () {
       expect(
-        moveOneStep(
+        moveCard(
           column: column(),
           orderOf: ordersOf(orders),
           cardId: 'a',
-          up: true,
+          move: CardMove.up,
         ),
         isEmpty,
       );
       expect(
-        moveOneStep(
+        moveCard(
           column: column(),
           orderOf: ordersOf(orders),
           cardId: 'd',
-          up: false,
+          move: CardMove.down,
         ),
         isEmpty,
       );
@@ -167,11 +167,11 @@ void main() {
         ['a', 'd', 'b', 'c'],
         ['d', 'a', 'b', 'c'],
       ]) {
-        final updates = moveOneStep(
+        final updates = moveCard(
           column: column(),
           orderOf: ordersOf(orders),
           cardId: 'd',
-          up: true,
+          move: CardMove.up,
         );
         expect(apply(cards, orders, updates), expected);
       }
@@ -184,11 +184,11 @@ void main() {
       final before = ids(column());
       expect(before.first, '新');
 
-      final updates = moveOneStep(
+      final updates = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'c',
-        up: true,
+        move: CardMove.up,
       );
       expect(updates.keys.toSet(), {'新', 'a', 'b', 'c', 'd'});
       expect(apply(cards, orders, updates), ['新', 'a', 'c', 'b', 'd']);
@@ -198,11 +198,11 @@ void main() {
       // 「未完成」筛选下，b 已完成被藏了。用户看到的是 a、c、d，
       // c 上移应该越过 a，而不是越过一张他看不见的 b。
       cards[1] = card('b', done: true);
-      final updates = moveOneStep(
+      final updates = moveCard(
         column: column(),
         orderOf: ordersOf(orders),
         cardId: 'c',
-        up: true,
+        move: CardMove.up,
         isVisible: (c) => !c.done,
       );
       final visibleOrder = [
@@ -224,11 +224,11 @@ void main() {
       for (var round = 0; round < 60; round++) {
         final id = column().last.id;
         for (var step = 0; step < cards.length - 2; step++) {
-          final updates = moveOneStep(
+          final updates = moveCard(
             column: column(),
             orderOf: ordersOf(orders),
             cardId: id,
-            up: true,
+            move: CardMove.up,
           );
           if (updates.length > 1) rebalanced++;
           apply(cards, orders, updates);
@@ -243,6 +243,75 @@ void main() {
       for (var i = 1; i < sorted.length; i++) {
         expect(sorted[i] - sorted[i - 1], greaterThan(1e-9));
       }
+    });
+  });
+
+  group('置顶、置底', () {
+    late List<CardRow> cards;
+    late Map<String, double> orders;
+
+    setUp(() {
+      cards = [card('a'), card('b'), card('c'), card('d')];
+      orders = {'a': 0, 'b': 1, 'c': 2, 'd': 3};
+    });
+
+    Map<String, double> run(
+      String id,
+      CardMove move, {
+      bool Function(CardRow)? isVisible,
+    }) => moveCard(
+      column: sortManually(cards, ordersOf(orders)),
+      orderOf: ordersOf(orders),
+      cardId: id,
+      move: move,
+      isVisible: isVisible,
+    );
+
+    test('置顶一步到最上面，只写这一张', () {
+      final updates = run('d', CardMove.top);
+      expect(updates.keys, ['d']);
+      expect(apply(cards, orders, updates), ['d', 'a', 'b', 'c']);
+    });
+
+    test('置底一步到最下面，只写这一张', () {
+      final updates = run('a', CardMove.bottom);
+      expect(updates.keys, ['a']);
+      expect(apply(cards, orders, updates), ['b', 'c', 'd', 'a']);
+    });
+
+    test('已经在顶上置顶、在底下置底，什么都不做', () {
+      expect(run('a', CardMove.top), isEmpty);
+      expect(run('d', CardMove.bottom), isEmpty);
+    });
+
+    test('置顶会越过还没排过的新卡片', () {
+      // 新卡片本来显示在最上面，置顶的卡得到它上面去。
+      cards.add(card('新', created: 99));
+      final updates = run('c', CardMove.top);
+      expect(apply(cards, orders, updates), ['c', '新', 'a', 'b', 'd']);
+    });
+
+    test('置顶只挪一次：之后新加的卡片还是排到它上面', () {
+      // 用户选的 A。要是做成一直钉着，新卡片就会排在它下面。
+      apply(cards, orders, run('c', CardMove.top));
+      cards.add(card('后来新加的', created: 99));
+      expect(ids(sortManually(cards, ordersOf(orders))), [
+        '后来新加的',
+        'c',
+        'a',
+        'b',
+        'd',
+      ]);
+    });
+
+    test('筛选时置顶，也越过被藏起来的卡', () {
+      // a 被筛掉了。不越过它的话，取消筛选会发现「置顶」的卡上面还有一张。
+      final updates = run('c', CardMove.top, isVisible: (c) => c.id != 'a');
+      expect(apply(cards, orders, updates), ['c', 'a', 'b', 'd']);
+    });
+
+    test('上面只剩看不见的卡时，置顶不做事——和菜单置灰一致', () {
+      expect(run('b', CardMove.top, isVisible: (c) => c.id != 'a'), isEmpty);
     });
   });
 }

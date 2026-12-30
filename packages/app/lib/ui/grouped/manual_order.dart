@@ -50,43 +50,57 @@ Map<String, double>? seedColumn(
   };
 }
 
-/// 把 [cardId] 往上（[up]）或往下挪一格，要写哪些序号。key 是卡片 ID。
+/// 「移动」子菜单里的四种挪法，都只在一列之内。
+enum CardMove {
+  up('上移'),
+  down('下移'),
+
+  /// 挪到这一列最上面，**只挪这一次**，不是一直钉在顶上：之后新加的卡片
+  /// 照样排到它上面（用户定的：新卡片放最上面）。
+  top('置顶'),
+  bottom('置底');
+
+  final String label;
+
+  const CardMove(this.label);
+
+  /// 往上去的（上移、置顶）还是往下去的。
+  bool get upward => this == CardMove.up || this == CardMove.top;
+}
+
+/// 按 [move] 挪动 [cardId]，要写哪些序号。key 是卡片 ID。
 ///
 /// [column] 是**整列**（没经过搜索、完成状态过滤）按手动顺序排好的结果；
-/// [isVisible] 是用户眼下看得见哪些。「一格」指的是越过**看得见的**下一张：
-/// 筛选着「未完成」时往上挪，应该越过上面那张看得见的卡，而不是越过一张
-/// 被藏起来的、用户根本不知道在那儿的卡。
+/// [isVisible] 是用户眼下看得见哪些。上移、下移的「一格」指的是越过
+/// **看得见的**下一张：筛选着「未完成」时往上挪，应该越过上面那张看得见
+/// 的卡，而不是越过一张被藏起来的、用户根本不知道在那儿的卡。
 ///
-/// 已经在顶（底）、或者上（下）面没有看得见的卡时，返回空。
-Map<String, double> moveOneStep({
+/// 置顶、置底去的是整列的头和尾，被藏起来的也一并越过——不然取消筛选
+/// 之后，会发现「置顶」的卡片上面还压着别的。
+///
+/// 上（下）面没有看得见的卡时，返回空：在用户眼里它已经在顶（底）了。
+Map<String, double> moveCard({
   required List<CardRow> column,
   required double? Function(CardRow card) orderOf,
   required String cardId,
-  required bool up,
+  required CardMove move,
   bool Function(CardRow card)? isVisible,
 }) {
-  final visible = isVisible ?? (_) => true;
   final from = column.indexWhere((c) => c.id == cardId);
   if (from < 0) return const {};
+  final next = nextVisible(
+    column,
+    from,
+    up: move.upward,
+    isVisible: isVisible ?? (_) => true,
+  );
+  if (next < 0) return const {};
 
-  // 越过的那张卡。
-  var target = -1;
-  if (up) {
-    for (var i = from - 1; i >= 0; i--) {
-      if (visible(column[i])) {
-        target = i;
-        break;
-      }
-    }
-  } else {
-    for (var i = from + 1; i < column.length; i++) {
-      if (visible(column[i])) {
-        target = i;
-        break;
-      }
-    }
-  }
-  if (target < 0) return const {};
+  final target = switch (move) {
+    CardMove.up || CardMove.down => next,
+    CardMove.top => 0,
+    CardMove.bottom => column.length - 1,
+  };
 
   // 挪完之后的整列。往上：插到越过的那张前面；往下：插到它后面。
   //
@@ -119,4 +133,18 @@ Map<String, double> moveOneStep({
   // 之后的样子重新编号。没排过的卡本来就显示在顶上，编号照着眼下的顺序
   // 来，用户看到的位置一点不变。
   return {for (var i = 0; i < after.length; i++) after[i].id: i.toDouble()};
+}
+
+/// 从 [from] 往上或往下，第一张看得见的卡在第几个。没有就是 -1。
+int nextVisible(
+  List<CardRow> column,
+  int from, {
+  required bool up,
+  required bool Function(CardRow card) isVisible,
+}) {
+  final step = up ? -1 : 1;
+  for (var i = from + step; i >= 0 && i < column.length; i += step) {
+    if (isVisible(column[i])) return i;
+  }
+  return -1;
 }
